@@ -1,0 +1,29 @@
+groups:
+  - name: cloud-ops-autoheal-alerts
+    rules:
+      - alert: CloudOpsServiceDown
+        expr: up{job="cloud-ops-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Cloud Ops API target is unreachable"
+          description: "Prometheus cannot scrape cloud-ops-api for more than 1 minute."
+
+      - alert: CloudOpsHighErrorRate
+        expr: (increase(cloud_ops_errors_total[5m]) / clamp_min(increase(cloud_ops_requests_total[5m]), 1)) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Cloud Ops API error rate exceeded 5%"
+          description: "Check incident diagnostics bundle and run scripts/log_analyzer.py."
+
+      - alert: CloudOpsFaultModeActive
+        expr: cloud_ops_fault_mode == 1
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Fault simulation mode is active"
+          description: "The /simulate-error/on endpoint is currently active on the service."

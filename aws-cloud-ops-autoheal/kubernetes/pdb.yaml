@@ -1,0 +1,10 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: cloud-ops-api-pdb
+  namespace: cloud-ops
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: cloud-ops-api

@@ -1,0 +1,68 @@
+pipeline {
+    agent any
+
+    environment {
+        IMAGE_NAME = "mukta3103/aws-cloud-ops-autoheal"
+        K8S_NAMESPACE = "cloud-ops"
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Static Validation') {
+            steps {
+                sh '''
+                    bash -n scripts/self_heal.sh
+                    bash -n scripts/backup_to_s3.sh
+                    bash -n scripts/disk_memory_audit.sh
+                    python3 -m py_compile app/app.py scripts/log_analyzer.py
+                '''
+            }
+        }
+
+        stage('Unit Tests & Log Analyzer Check') {
+            steps {
+                sh '''
+                    python3 -m unittest discover -s app/tests -v
+                    python3 scripts/log_analyzer.py scripts/sample_access.log --json-out /tmp/ops-report.json --md-out /tmp/ops-report.md
+                '''
+            }
+        }
+
+        stage('Build Docker Image') {
+            steps {
+                script {
+                    env.IMAGE_TAG = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+                }
+                sh 'docker build -t ${IMAGE_NAME}:${IMAGE_TAG} -t ${IMAGE_NAME}:latest app/'
+            }
+        }
+
+        stage('Deploy to Kubernetes') {
+            steps {
+                sh '''
+                    kubectl apply -f kubernetes/namespace.yaml
+                    kubectl apply -f kubernetes/deployment.yaml
+                    kubectl apply -f kubernetes/service.yaml
+                    kubectl apply -f kubernetes/pdb.yaml
+                    kubectl apply -f kubernetes/health-audit-cronjob.yaml
+                    kubectl -n ${K8S_NAMESPACE} set image deployment/cloud-ops-api cloud-ops-api=${IMAGE_NAME}:${IMAGE_TAG}
+                    kubectl -n ${K8S_NAMESPACE} rollout status deployment/cloud-ops-api --timeout=120s
+                '''
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "Deployment succeeded for ${IMAGE_NAME}:${IMAGE_TAG}"
+        }
+        failure {
+            echo "Pipeline failed; review logs and diagnostics in /opt/cloud-ops/logs"
+        }
+    }
+}

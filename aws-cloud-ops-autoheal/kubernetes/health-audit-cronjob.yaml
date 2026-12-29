@@ -1,0 +1,22 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cloud-ops-health-audit
+  namespace: cloud-ops
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: health-probe
+              image: python:3.11-slim
+              command:
+                - python3
+                - -c
+                - "import urllib.request; r = urllib.request.urlopen('http://cloud-ops-api-svc.cloud-ops.svc.cluster.local/health', timeout=3); print('OK', r.status)"

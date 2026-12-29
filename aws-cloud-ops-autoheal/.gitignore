@@ -1,0 +1,30 @@
+# Terraform secrets and state
+*.tfvars
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+
+# Ansible inventory with real server IPs
+ansible/hosts.ini
+
+# Credentials and keys
+*.pem
+*.key
+.env
+.env.*
+
+# Python cache and test artifacts
+__pycache__/
+*.pyc
+.pytest_cache/
+venv/
+.venv/
+
+# Local logs, diagnostics, and backup archives
+logs/
+backups/
+*.tar.gz
+*.log
+incident_report.json
+incident_report.md

@@ -1,0 +1,90 @@
+---
+- name: Configure Cloud Ops Self-Healing & Hardening Node
+  hosts: cloud_ops_nodes
+  become: true
+  vars:
+    ops_dir: /opt/cloud-ops
+    service_health_url: http://127.0.0.1:8080/health
+
+  tasks:
+    - name: Update apt package cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Install operational packages
+      ansible.builtin.apt:
+        name:
+          - curl
+          - docker.io
+          - python3
+          - logrotate
+          - ufw
+          - cron
+        state: present
+
+    - name: Ensure Docker service is running and enabled
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+
+    - name: Create operational directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: ubuntu
+        group: ubuntu
+        mode: "0755"
+      loop:
+        - "{{ ops_dir }}/scripts"
+        - "{{ ops_dir }}/logs"
+        - "{{ ops_dir }}/backups"
+
+    - name: Copy operational shell and Python scripts
+      ansible.builtin.copy:
+        src: "../scripts/{{ item }}"
+        dest: "{{ ops_dir }}/scripts/{{ item }}"
+        owner: ubuntu
+        group: ubuntu
+        mode: "0755"
+      loop:
+        - self_heal.sh
+        - backup_to_s3.sh
+        - disk_memory_audit.sh
+        - log_analyzer.py
+
+    - name: Configure UFW firewall defaults
+      community.general.ufw:
+        direction: incoming
+        policy: deny
+
+    - name: Allow SSH, HTTP API, Prometheus, and Grafana ports
+      community.general.ufw:
+        rule: allow
+        port: "{{ item }}"
+        proto: tcp
+      loop:
+        - "22"
+        - "8080"
+        - "9090"
+        - "3000"
+
+    - name: Enable UFW firewall
+      community.general.ufw:
+        state: enabled
+
+    - name: Schedule self-healing check every 2 minutes
+      ansible.builtin.cron:
+        name: "cloud-ops-self-heal"
+        user: ubuntu
+        minute: "*/2"
+        job: "HEALTH_URL={{ service_health_url }} LOG_DIR={{ ops_dir }}/logs {{ ops_dir }}/scripts/self_heal.sh"
+
+    - name: Schedule nightly backup archive at 02:00 UTC
+      ansible.builtin.cron:
+        name: "cloud-ops-nightly-backup"
+        user: ubuntu
+        hour: "2"
+        minute: "0"
+        job: "SOURCE_DIR={{ ops_dir }}/logs BACKUP_DIR={{ ops_dir }}/backups {{ ops_dir }}/scripts/backup_to_s3.sh"
